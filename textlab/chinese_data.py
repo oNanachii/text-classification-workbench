@@ -127,9 +127,17 @@ def split_records(task: dict, rows: dict[str, dict]) -> tuple[dict, dict]:
     for split, items in partitions.items():
         items.sort(key=lambda item: item["id"])
         counts = Counter(item["label"] for item in items)
-        if set(counts) != set(task["labels"]):
-            raise ValueError(f"{split} does not cover every declared class")
-        audit[split] = {"rows": len(items), "groups": groups_per_split[split], "labels": counts}
+        missing = [label for label in task["labels"] if label not in counts]
+        if not items:
+            raise ValueError(f"{split} is empty")
+        if split == "train" and missing:
+            raise ValueError("train does not cover every declared class")
+        audit[split] = {
+            "rows": len(items),
+            "groups": groups_per_split[split],
+            "labels": counts,
+            "missing_labels": missing,
+        }
     return partitions, audit
 
 
