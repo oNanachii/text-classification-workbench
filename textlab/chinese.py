@@ -95,6 +95,9 @@ def load_model(path: Path) -> dict:
 
 def predict_rows(model: dict, rows: list[dict]) -> list[dict]:
     labels = model["labels"]
+    # sklearn resolves ties in classes_ order, while the output probability columns
+    # follow the task's declared label order.
+    class_order = np.argsort(labels)
     features = vectorizer(model["vocabulary"])
     features.idf_ = np.asarray(model["idf"], dtype=float)
     coef = np.asarray(model["coef"], dtype=float)
@@ -107,7 +110,7 @@ def predict_rows(model: dict, rows: list[dict]) -> list[dict]:
         answers.extend(
             {
                 "id": row["id"],
-                "predicted": labels[np.argmax(probs)],
+                "predicted": labels[class_order[np.argmax(probs[class_order])]],
                 "probabilities": probs.tolist(),
             }
             for row, probs in zip(batch, probabilities, strict=True)
@@ -180,6 +183,12 @@ def budget(
         "kind": "offline-budget-scenario",
         "snapshot_id": manifest["snapshot_id"],
         "currency": currency.upper(),
+        "price_basis": "operator-supplied prices per million tokens",
+        "input_cap_verified": False,
+        "assumption": (
+            "Every fully rendered request including chat overhead must fit the input cap. "
+            "This metadata-only estimate does not tokenize prompts or enforce spending."
+        ),
         "input_tokens_per_request_cap": input_cap,
         "output_tokens_per_request_cap": output_cap,
         "input_price_per_million": str(input_price),
@@ -263,7 +272,7 @@ def main() -> None:
         answer = predict_rows(model, [sample])[0]
         ranking = sorted(
             zip(model["labels"], answer["probabilities"], strict=True),
-            key=lambda pair: -pair[1],
+            key=lambda pair: (-pair[1], pair[0]),
         )
         result = {
             "model_id": model["model_id"],

@@ -29,6 +29,26 @@ def indexed_answers(rows: list, expected_ids: set, labels: list) -> dict:
     return indexed
 
 
+def review_sheet(plan: dict, train: list[dict], labels: list) -> tuple[dict, dict]:
+    source = {row["id"]: row for row in train}
+    queue_id = sha(canonical(plan))
+    # Source IDs can encode a class or expose adjacent rows from the same intent.
+    # Keep the deterministic salt private and order the public sheet by the blind ID.
+    blind = plan.get("format") == "blind-review-v2"
+    private_salt = sha(canonical(["review-row-ids", plan]))
+    public_to_source = {}
+    rows = []
+    for decision in plan["decisions"]:
+        if decision["local"] != decision["teacher"]:
+            key = decision["id"]
+            public_id = sha(canonical([private_salt, key])) if blind else key
+            public_to_source[public_id] = key
+            rows.append({"id": public_id, "text": source[key]["text"]})
+    if blind:
+        rows.sort(key=lambda row: row["id"])
+    return {"queue_id": queue_id, "labels": labels, "rows": rows}, public_to_source
+
+
 def make_queue(root: Path, teacher_path: Path, output: Path, folds: int = 3) -> dict:
     manifest, train = open_partition(root, "train")
     labels = manifest["task"]["labels"]
@@ -66,12 +86,8 @@ def make_queue(root: Path, teacher_path: Path, output: Path, folds: int = 3) -> 
                 }
             )
     decisions.sort(key=lambda row: row["id"])
-    by_id = {row["id"]: row for row in train}
-    queue_rows = []
-    for row in decisions:
-        if row["teacher"] != row["local"]:
-            queue_rows.append({"id": row["id"], "text": by_id[row["id"]]["text"]})
     plan = {
+        "format": "blind-review-v2",
         "snapshot_id": manifest["snapshot_id"],
         "teacher_model": teacher["model"],
         "teacher_prompt_sha256": teacher["prompt_sha256"],
@@ -79,11 +95,12 @@ def make_queue(root: Path, teacher_path: Path, output: Path, folds: int = 3) -> 
         "folds": folds,
         "decisions": decisions,
     }
-    queue_id = sha(canonical(plan))
+    sheet, _mapping = review_sheet(plan, train, labels)
+    queue_id = sheet["queue_id"]
     immutable(output / "queue-identity.json", queue_id)
     immutable(output / "decisions.json", plan)
-    immutable(output / "review.json", {"queue_id": queue_id, "labels": labels, "rows": queue_rows})
-    return {"queue_id": queue_id, "disagreements": len(queue_rows), "train_rows": len(train)}
+    immutable(output / "review.json", sheet)
+    return {"queue_id": queue_id, "disagreements": len(sheet["rows"]), "train_rows": len(train)}
 
 
 def fit_reviewed(root: Path, queue_dir: Path, reviews: Path, output: Path) -> dict:
@@ -99,8 +116,12 @@ def fit_reviewed(root: Path, queue_dir: Path, reviews: Path, output: Path) -> di
     if result.get("queue_id") != queue_id:
         raise ValueError("review answers belong to a different queue")
     decisions = {row["id"]: row for row in plan["decisions"]}
-    pending_ids = {key for key, row in decisions.items() if row["local"] != row["teacher"]}
-    human = indexed_answers(result["rows"], pending_ids, manifest["task"]["labels"])
+    labels = manifest["task"]["labels"]
+    sheet, public_to_source = review_sheet(plan, train, labels)
+    if read_json(queue_dir / "review.json") != sheet:
+        raise ValueError("review sheet differs from frozen decisions and training texts")
+    answers = indexed_answers(result["rows"], set(public_to_source), labels)
+    human = {public_to_source[public_id]: answer for public_id, answer in answers.items()}
     used = []
     excluded = 0
     for row in train:

@@ -56,13 +56,15 @@ python -m textlab.chinese review-queue --root "$LAB/snapshot" --teacher "$LAB/te
 python -m textlab.chinese fit-reviewed --root "$LAB/snapshot" --queue "$LAB/review" --reviews "$LAB/human.json" --out "$LAB/reviewed-model"
 ```
 
-review-queue 在训练区用 StratifiedGroupKFold 得到折外预测。每折独立拟合词表和权重，同组数据不同时出现在该折的训练与预测部分。review/review.json 含 queue_id、可用标签及分歧样本的 ID 和原文。审核时只看这份文件，逐条阅读原文并写 human.json。其格式为 `{"queue_id":"…","rows":[{"id":"…","label":"…","reason":"阅读原文后的依据"}]}`。必须恰好覆盖分歧样本；当队列为空时使用空列表。其他操作者记录保存在 decisions.json。
+review-queue 在训练区用 StratifiedGroupKFold 得到折外预测。每折独立拟合词表和权重，同组数据不同时出现在该折的训练与预测部分。review/review.json 含 queue_id、可用标签及分歧样本的盲审编号和原文。编号与排序均独立于上游 ID；其映射保留在操作者一侧。审核时只看这份文件，逐条阅读原文并写 human.json。其格式为 `{"queue_id":"…","rows":[{"id":"…","label":"…","reason":"阅读原文后的依据"}]}`。human.json 的 id 使用审核表给出的盲审编号。训练前会重新按冻结数据校对原文和编号。必须恰好覆盖分歧样本；当队列为空时使用空列表。其他操作者记录保存在 decisions.json。
 
 fit-reviewed 对分歧样本使用人工复核的标签。两个模型达成一致且与公共参考标签一致时，使用来源参考标签；两个模型一致却与参考标签冲突时，从该候选训练集排除，并记录 excluded_joint_conflict。模型保存所用记录、复核结果的摘要及各来源计数。原有参考标签保留在来源快照中。通过保存的模拟大模型响应可验证流程，模拟响应的结果仅作工程检查。
 
 ## 估价与校准接口
 
-budget 从已校验身份的 snapshot.json 取计数，逐条训练标注和一次全量大模型测试对照分开计价。调用前需按实际模型设置输入和输出 token 的每请求硬上限，填写对应时段的币种、每百万 token 的输入和输出价。下面的环境变量由操作者填写，命令仅读元数据。估算假设每条记录发一次，组合回放复用测试对照的结果，不另计请求。实际调用需先核实每条提示和原文满足硬上限，记录发送前费用预留和失败/未知状态。
+budget 从已校验身份的 snapshot.json 取计数，逐条训练标注和一次全量大模型测试对照分开计价。调用前需按实际模型设置输入和输出 token 的每请求硬上限，填写对应时段的币种、每百万 token 的输入和输出价。下面的环境变量由操作者填写，命令仅读元数据。估算假设每条记录发一次，组合回放复用测试对照的结果，不另计请求。input-token-cap 表示包括系统提示、类别清单、用户指令与消息封装的整条请求输入预算。由于 budget 只读快照元数据，其输出以 input_cap_verified=false 标记这一假设。真实发送前需要按提供方对应模型的分词与请求模板逐条确认上限，并在生成参数里设置输出 token 限制。运行器还需记录每次发送前的预算预留和失败/未知状态。
+
+如选 deepseek-flash，2026-11-28 核对的人民币高峰时段价格为每百万输入 token 2 元（缓存未命中）、每百万输出 token 8 元。空闲时段相应为 1 元和 4 元。保守场景填 INPUT_PRICE=2、OUTPUT_PRICE=8、CURRENCY=CNY；使用前核对当日费率。每条请求的实际费用据提供方返回的缓存命中与未命中输入、输出用量和所处时段核算。[DeepSeek 官方定价](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)
 
 ```sh
 python -m textlab.chinese budget --root "$LAB/snapshot" --input-token-cap "$INPUT_CAP" --output-token-cap "$OUTPUT_CAP" --input-price-per-million "$INPUT_PRICE" --output-price-per-million "$OUTPUT_PRICE" --currency "$CURRENCY"

@@ -153,6 +153,20 @@ class ChineseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "finite"):
             chinese.budget(self.root, 100, 10, Decimal("NaN"), Decimal("2"), "cny")
 
+    def test_other_snapshot_with_reused_ids_cannot_supply_calibration_or_teacher_labels(self):
+        first = self.prepare()
+        chinese.fit(self.root, self.model)
+        self.root = self.base / "second-snapshot"
+        self.rows[0]["text"] += "更新了数据版本"
+        second = self.prepare()
+        self.assertNotEqual(first["snapshot_id"], second["snapshot_id"])
+        with self.assertRaisesRegex(ValueError, "different model snapshot"):
+            chinese.export_predictions(self.model, self.base / "probs.json", root=self.root)
+        teacher = self.base / "teacher.json"
+        immutable(teacher, {"snapshot_id": first["snapshot_id"]})
+        with self.assertRaisesRegex(ValueError, "different training snapshot"):
+            chinese_review.make_queue(self.root, teacher, self.base / "queue")
+
     def test_declared_classes_and_official_splits(self):
         self.rows[0].pop("split")
         with self.assertRaisesRegex(ValueError, "expected official"):
@@ -161,6 +175,18 @@ class ChineseTests(unittest.TestCase):
         self.rows = [row for row in self.rows if row["split"] != "train" or row["label"] != "天气"]
         with self.assertRaisesRegex(ValueError, "train does not cover"):
             self.prepare()
+
+    def test_probability_ties_match_sklearn_class_order_for_unsorted_task_labels(self):
+        model = {
+            "labels": ["丙", "乙", "丁"],
+            "vocabulary": {"天气": 0},
+            "idf": [1.0],
+            "coef": [[0.0], [0.0], [0.0]],
+            "intercept": [0, 0, 0],
+        }
+        result = chinese.predict_rows(model, [{"id": "unknown", "text": "未知词"}])[0]
+        self.assertEqual(result["predicted"], sorted(model["labels"])[0])
+        np.testing.assert_allclose(result["probabilities"], [1 / 3] * 3)
 
     def test_cli_produces_single_top3_and_batch_id_alignment(self):
         self.prepare()
@@ -217,10 +243,15 @@ class ChineseTests(unittest.TestCase):
         queue = read_json(queue_dir / "review.json")
         self.assertEqual(summary["disagreements"], 1)
         self.assertEqual(set(queue["rows"][0]), {"id", "text"})
+        self.assertNotIn(queue["rows"][0]["id"], {row["id"] for row in train})
         resolution = {
             "queue_id": queue["queue_id"],
             "rows": [
-                {"id": train[0]["id"], "label": train[0]["label"], "reason": "阅读原文后的审核"}
+                {
+                    "id": queue["rows"][0]["id"],
+                    "label": train[0]["label"],
+                    "reason": "阅读原文后的审核",
+                }
             ],
         }
         reviewed = self.base / "reviewed.json"
@@ -231,4 +262,13 @@ class ChineseTests(unittest.TestCase):
         resolution["rows"].clear()
         reviewed.write_bytes(canonical(resolution))
         with self.assertRaisesRegex(ValueError, "exactly the requested IDs"):
+            chinese_review.fit_reviewed(self.root, queue_dir, reviewed, self.model)
+
+        reviewed.write_bytes(canonical({"queue_id": "other", "rows": []}))
+        with self.assertRaisesRegex(ValueError, "different queue"):
+            chinese_review.fit_reviewed(self.root, queue_dir, reviewed, self.model)
+        reviewed.write_bytes(canonical(resolution))
+        queue["rows"][0]["text"] = "审核者看到的原文被改动"
+        (queue_dir / "review.json").write_bytes(canonical(queue))
+        with self.assertRaisesRegex(ValueError, "sheet differs"):
             chinese_review.fit_reviewed(self.root, queue_dir, reviewed, self.model)
