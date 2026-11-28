@@ -1,0 +1,380 @@
+{
+  "data_sha256": "08d4d2c79eadf1a75e864d51220732448af7c7cf28a20a7bb944a68e93e546d5",
+  "evaluation_partition": "development",
+  "metrics": {
+    "accuracy": 0.7583547557840618,
+    "confusion_counts": {
+      "alarm_query": {
+        "alarm_query": 4,
+        "alarm_set": 3,
+        "calendar_set": 2
+      },
+      "alarm_remove": {
+        "alarm_remove": 5,
+        "email_querycontact": 1
+      },
+      "alarm_set": {
+        "alarm_query": 1,
+        "alarm_set": 6
+      },
+      "audio_volume_down": {
+        "audio_volume_down": 1,
+        "general_quirky": 2
+      },
+      "audio_volume_mute": {
+        "audio_volume_mute": 6
+      },
+      "audio_volume_other": {},
+      "audio_volume_up": {
+        "audio_volume_up": 2
+      },
+      "calendar_query": {
+        "calendar_query": 33,
+        "calendar_set": 6,
+        "general_quirky": 3,
+        "qa_factoid": 1,
+        "recommendation_events": 1
+      },
+      "calendar_remove": {
+        "calendar_query": 2,
+        "calendar_remove": 18,
+        "calendar_set": 2
+      },
+      "calendar_set": {
+        "calendar_query": 2,
+        "calendar_set": 58,
+        "general_quirky": 1
+      },
+      "cooking_query": {
+        "cooking_recipe": 1
+      },
+      "cooking_recipe": {
+        "cooking_recipe": 9,
+        "general_quirky": 2,
+        "play_music": 1,
+        "qa_factoid": 1
+      },
+      "datetime_convert": {
+        "datetime_convert": 2,
+        "datetime_query": 2
+      },
+      "datetime_query": {
+        "calendar_set": 1,
+        "datetime_query": 10,
+        "general_quirky": 1,
+        "qa_maths": 1
+      },
+      "email_addcontact": {
+        "email_addcontact": 2
+      },
+      "email_query": {
+        "calendar_query": 3,
+        "email_query": 28,
+        "email_sendemail": 1,
+        "general_quirky": 2
+      },
+      "email_querycontact": {
+        "calendar_remove": 1,
+        "email_querycontact": 5
+      },
+      "email_sendemail": {
+        "email_query": 3,
+        "email_sendemail": 24
+      },
+      "general_greet": {},
+      "general_joke": {
+        "general_joke": 4,
+        "general_quirky": 2
+      },
+      "general_quirky": {
+        "calendar_query": 5,
+        "calendar_set": 3,
+        "cooking_recipe": 3,
+        "datetime_query": 1,
+        "general_quirky": 28,
+        "news_query": 1,
+        "qa_definition": 1,
+        "qa_factoid": 5,
+        "recommendation_movies": 1,
+        "weather_query": 2
+      },
+      "iot_cleaning": {
+        "general_quirky": 1,
+        "iot_cleaning": 3
+      },
+      "iot_coffee": {
+        "datetime_query": 1,
+        "iot_coffee": 3
+      },
+      "iot_hue_lightchange": {
+        "iot_hue_lightchange": 9,
+        "weather_query": 1
+      },
+      "iot_hue_lightdim": {
+        "general_quirky": 1,
+        "iot_hue_lightdim": 4,
+        "iot_hue_lightup": 1
+      },
+      "iot_hue_lightoff": {
+        "iot_hue_lightoff": 3
+      },
+      "iot_hue_lighton": {
+        "calendar_remove": 1
+      },
+      "iot_hue_lightup": {
+        "iot_hue_lightup": 4
+      },
+      "iot_wemo_off": {
+        "general_quirky": 1
+      },
+      "iot_wemo_on": {
+        "general_quirky": 1
+      },
+      "lists_createoradd": {
+        "lists_createoradd": 7,
+        "lists_query": 2,
+        "play_music": 1
+      },
+      "lists_query": {
+        "calendar_query": 1,
+        "calendar_set": 1,
+        "lists_createoradd": 3,
+        "lists_query": 18,
+        "qa_factoid": 1
+      },
+      "lists_remove": {
+        "calendar_remove": 1,
+        "cooking_recipe": 1,
+        "lists_createoradd": 1,
+        "lists_query": 1,
+        "lists_remove": 11
+      },
+      "music_dislikeness": {
+        "music_likeness": 1
+      },
+      "music_likeness": {
+        "general_quirky": 1,
+        "music_likeness": 3,
+        "play_music": 2,
+        "qa_factoid": 1
+      },
+      "music_query": {
+        "general_quirky": 1,
+        "music_query": 7,
+        "news_query": 1,
+        "play_music": 4
+      },
+      "music_settings": {
+        "play_music": 2
+      },
+      "news_query": {
+        "general_quirky": 4,
+        "news_query": 29,
+        "play_music": 1,
+        "play_radio": 1,
+        "qa_factoid": 1
+      },
+      "play_audiobook": {
+        "play_audiobook": 13,
+        "play_music": 1
+      },
+      "play_game": {
+        "general_quirky": 3,
+        "play_game": 3,
+        "play_music": 1
+      },
+      "play_music": {
+        "calendar_query": 1,
+        "general_quirky": 1,
+        "music_settings": 1,
+        "play_music": 34,
+        "play_radio": 1
+      },
+      "play_podcasts": {
+        "calendar_query": 1,
+        "general_quirky": 2,
+        "play_music": 2,
+        "play_podcasts": 7,
+        "weather_query": 1
+      },
+      "play_radio": {
+        "music_likeness": 1,
+        "play_music": 3,
+        "play_radio": 11,
+        "qa_factoid": 1
+      },
+      "qa_currency": {
+        "qa_currency": 10
+      },
+      "qa_definition": {
+        "general_quirky": 3,
+        "qa_definition": 8,
+        "qa_factoid": 3
+      },
+      "qa_factoid": {
+        "general_quirky": 3,
+        "news_query": 2,
+        "qa_factoid": 27,
+        "recommendation_movies": 1
+      },
+      "qa_maths": {
+        "general_quirky": 3,
+        "qa_factoid": 1,
+        "qa_maths": 1
+      },
+      "qa_stock": {
+        "general_quirky": 1,
+        "news_query": 1,
+        "qa_stock": 7
+      },
+      "recommendation_events": {
+        "calendar_query": 1,
+        "news_query": 1,
+        "qa_factoid": 4,
+        "recommendation_events": 5
+      },
+      "recommendation_locations": {
+        "calendar_query": 1,
+        "qa_factoid": 1,
+        "recommendation_locations": 10,
+        "transport_query": 1
+      },
+      "recommendation_movies": {
+        "general_quirky": 2,
+        "recommendation_movies": 3
+      },
+      "social_post": {
+        "general_quirky": 2,
+        "news_query": 1,
+        "qa_factoid": 1,
+        "social_post": 18
+      },
+      "social_query": {
+        "calendar_query": 1,
+        "general_quirky": 1,
+        "news_query": 1,
+        "social_post": 2,
+        "social_query": 3
+      },
+      "takeaway_order": {
+        "recommendation_locations": 1,
+        "takeaway_order": 6,
+        "takeaway_query": 1
+      },
+      "takeaway_query": {
+        "takeaway_order": 1,
+        "takeaway_query": 8
+      },
+      "transport_query": {
+        "qa_factoid": 1,
+        "recommendation_locations": 1,
+        "transport_query": 9,
+        "transport_ticket": 1
+      },
+      "transport_taxi": {
+        "calendar_set": 1,
+        "transport_query": 2,
+        "transport_taxi": 10
+      },
+      "transport_ticket": {
+        "calendar_set": 1,
+        "general_quirky": 1,
+        "transport_query": 1,
+        "transport_ticket": 9
+      },
+      "transport_traffic": {
+        "qa_factoid": 1,
+        "transport_traffic": 9
+      },
+      "weather_query": {
+        "calendar_query": 1,
+        "general_quirky": 2,
+        "qa_factoid": 1,
+        "recommendation_locations": 1,
+        "weather_query": 33
+      }
+    },
+    "correct": 590,
+    "labels_absent": [
+      "audio_volume_other",
+      "general_greet"
+    ],
+    "labels_present": 58,
+    "largest_confusions": [
+      {
+        "count": 6,
+        "expected": "calendar_query",
+        "predicted": "calendar_set"
+      },
+      {
+        "count": 5,
+        "expected": "general_quirky",
+        "predicted": "calendar_query"
+      },
+      {
+        "count": 5,
+        "expected": "general_quirky",
+        "predicted": "qa_factoid"
+      },
+      {
+        "count": 4,
+        "expected": "music_query",
+        "predicted": "play_music"
+      },
+      {
+        "count": 4,
+        "expected": "news_query",
+        "predicted": "general_quirky"
+      },
+      {
+        "count": 4,
+        "expected": "recommendation_events",
+        "predicted": "qa_factoid"
+      },
+      {
+        "count": 3,
+        "expected": "alarm_query",
+        "predicted": "alarm_set"
+      },
+      {
+        "count": 3,
+        "expected": "calendar_query",
+        "predicted": "general_quirky"
+      },
+      {
+        "count": 3,
+        "expected": "email_query",
+        "predicted": "calendar_query"
+      },
+      {
+        "count": 3,
+        "expected": "email_sendemail",
+        "predicted": "email_query"
+      }
+    ],
+    "macro_f1_all_labels": 0.6711084576408338,
+    "rows": 778
+  },
+  "model_id": "566ab3d01a426b882cafda7332b9a4251a6fdcce7cf747c82b408e6e0e5f2eba",
+  "model_settings": {
+    "C": 1.0,
+    "analyzer": "char",
+    "max_features": 24000,
+    "max_iter": 500,
+    "ngram_range": [
+      1,
+      3
+    ],
+    "numpy": "2.5.4",
+    "seed": 42,
+    "sklearn": "1.9.1",
+    "solver": "lbfgs"
+  },
+  "paid_calls": 0,
+  "snapshot_id": "36ab06ff53b35dbfc595f06dfdde484c545a3ece46af17707469e83ef539e707",
+  "task_id": "massive-1.1-zh-cn-intent-v1",
+  "training_source": {
+    "training_sha256": "fc73f0c30afb0a7c9d31e552d83e6b90800520d478a83d405d997ff7ea4c93b5",
+    "type": "source-reference"
+  }
+}

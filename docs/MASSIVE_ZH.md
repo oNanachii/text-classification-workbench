@@ -12,3 +12,34 @@
 - 官方 dev 中的组按代表标签（组内 ID 字典序最小样本的标签）分桶。每桶依组 ID 的带版本盐 SHA-256 排序，交替分入 calibration 和 development，单组优先保留给 calibration。模型和分组规则固定后，只对 development 计算本次结果。calibration 留给单独的保形预测校准，官方 test 在本轮不作推断或评分。
 - 训练仅使用保留的官方 train 及上游人工标签。固定字符 n-gram TF-IDF 与逻辑回归的首个配置，记录参数、依赖版本、快照和模型摘要。报告 development 上的样本数、覆盖标签数、准确率、全 60 类 macro-F1 和主要混淆。标签不足的类别须保留在分母中。本轮不根据分数选配置。
 - 中文模型单独训练。大模型标注、分歧人工复核、真实大模型与组合策略的成本和准确率，均须按各自实验实际记录；本次小模型分数只进入“小模型”这一栏。
+
+## 本地实测（2026-11-28）
+
+| 划分 | 指令数 | 模板连通组 | 出现的意图数 | 用途 |
+|---|---:|---:|---:|---|
+| 训练 | 9,708 | 9,383 | 60 | 拟合词表、IDF 和逻辑回归 |
+| 开发 | 778 | 777 | 58 | 本次模型质量报告 |
+| 校准 | 811 | 807 | 59 | 预留给分割保形预测 |
+| 测试 | 2,354 | 2,344 | 59 | 封存，等待完整实验方案 |
+
+原始 16,521 条中，2,655 条属于跨官方分区的连通组，39 条属于含标签冲突的组，另有 176 条组内重复。这些数字按互斥原因计数。中文原文、分区和权重保存在操作者的实验目录。[来源与分组计数](../artifacts/massive-zh/source-audit.json)
+
+**开发集准确率 75.84%（590/778），全 60 类 macro-F1 为 0.6711。** 特征为字符 1–3 gram TF-IDF，上限 24,000 个特征。逻辑回归使用 C=1、lbfgs 和 seed=42。开发集没有 audio_volume_other、general_greet 的参考样本；这两类按预登记规则计入 macro-F1，零分母记 0。最多的一种混淆是 6 条查询日程被预测为创建日程。模型的训练标签来自原始数据。组合模型效果和节省的调用费用需待实验完成后实测。[完整混淆计数、模型参数与数据指纹](../artifacts/massive-zh/development.json)
+
+本机单句试用中，“明天北京会下雨吗”被判为 weather_query，模型分数 0.823。这个分数尚未校准。单句试用未计入上述统计。
+
+## 本地复现
+
+以下命令在仓库根目录运行，使用已安装仓库训练依赖的 Python。exp 指向实验工作目录，原始数据与权重留在 Git 之外。最后两步分别重建开发集统计、试用新指令。
+
+```sh
+exp="$(mktemp -d)"
+curl -fLsS 'https://amazon-massive-nlu-dataset.s3.amazonaws.com/amazon-massive-dataset-1.1.tar.gz' -o "$exp/massive-1.1.tar.gz"
+python -m textlab.massive_zh --archive "$exp/massive-1.1.tar.gz" --out "$exp/source"
+python -m textlab.chinese prepare --task "$exp/source/task.json" --rows "$exp/source/rows.jsonl" --out "$exp/snapshot"
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python -m textlab.chinese fit --root "$exp/snapshot" --out "$exp/model"
+python -m textlab.massive_report --source "$exp/source" --model "$exp/model" --out "$exp/development-report.json"
+python -m textlab.chinese predict --model "$exp/model" --text '明天北京会下雨吗'
+```
+
+开发集输入 SHA-256 与训练快照在首次推断之前已登记。报告程序检查这两个值，只读指定开发子集和模型。原始归档及其成员的摘要由转换器独立核对。[离线实验、训练标注与复核命令](CHINESE_TASK.md)
