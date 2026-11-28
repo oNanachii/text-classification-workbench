@@ -167,9 +167,7 @@ def prepare(task_path: Path, rows_path: Path, output: Path) -> dict:
     return manifest
 
 
-def open_partition(root: Path, split: str) -> tuple[dict, list[dict]]:
-    if split not in ("train", "calibration"):
-        raise ValueError("this development entry point accepts only train or calibration")
+def open_manifest(root: Path) -> dict:
     manifest = read_json(root / "snapshot.json")
     snapshot_id = manifest["snapshot_id"]
     if (
@@ -178,6 +176,13 @@ def open_partition(root: Path, split: str) -> tuple[dict, list[dict]]:
         or sha(canonical({k: v for k, v in manifest.items() if k != "snapshot_id"})) != snapshot_id
     ):
         raise ValueError("snapshot identity mismatch")
+    return manifest
+
+
+def open_partition(root: Path, split: str) -> tuple[dict, list[dict]]:
+    if split not in ("train", "calibration"):
+        raise ValueError("this development entry point accepts only train or calibration")
+    manifest = open_manifest(root)
     items = read_json(root / f"{split}.json")
     if sha(canonical(items)) != manifest["data_sha256"][split]:
         raise ValueError(f"{split} checksum mismatch")

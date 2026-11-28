@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import warnings
+from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +15,7 @@ from sklearn.exceptions import ConvergenceWarning
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
-from textlab.chinese_data import nonempty, normalized, open_partition, prepare
+from textlab.chinese_data import nonempty, normalized, open_manifest, open_partition, prepare
 from textlab.dataflow import canonical, immutable, read_json, sha
 
 MAX_FEATURES = 24_000
@@ -155,6 +156,43 @@ def export_predictions(model_dir: Path, output: Path, *, root=None, rows_path=No
     return {"rows": len(rows), "model_id": model["model_id"]}
 
 
+def budget(
+    root: Path,
+    input_cap: int,
+    output_cap: int,
+    input_price: Decimal,
+    output_price: Decimal,
+    currency: str,
+) -> dict:
+    if input_cap < 1 or output_cap < 1:
+        raise ValueError("each per-request token cap must be positive")
+    if not all(rate.is_finite() and rate >= 0 for rate in (input_price, output_price)):
+        raise ValueError("prices must be finite non-negative amounts per million tokens")
+    if len(currency) != 3 or not currency.isascii() or not currency.isalpha():
+        raise ValueError("provide a three-letter currency code")
+    manifest = open_manifest(root)
+    per_call = (input_cap * input_price + output_cap * output_price) / 1_000_000
+    counts = {
+        "train_teacher_labels": manifest["partitions"]["train"]["rows"],
+        "test_teacher_predictions": manifest["partitions"]["test"]["rows"],
+    }
+    return {
+        "kind": "offline-budget-scenario",
+        "snapshot_id": manifest["snapshot_id"],
+        "currency": currency.upper(),
+        "input_tokens_per_request_cap": input_cap,
+        "output_tokens_per_request_cap": output_cap,
+        "input_price_per_million": str(input_price),
+        "output_price_per_million": str(output_price),
+        "phases": {
+            phase: {"calls": count, "amount": str(count * per_call)}
+            for phase, count in counts.items()
+        },
+        "total_calls": sum(counts.values()),
+        "total_amount": str(sum(counts.values()) * per_call),
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -172,6 +210,15 @@ def main() -> None:
     inputs.add_argument("--rows", type=Path)
     inputs.add_argument("--text", help="print the three highest-scoring labels for one utterance")
     predict.add_argument("--out", type=Path, help="required for batch --rows")
+    estimate = commands.add_parser(
+        "budget", help="estimate train and test costs from metadata only"
+    )
+    estimate.add_argument("--root", type=Path, required=True)
+    estimate.add_argument("--input-token-cap", type=int, required=True)
+    estimate.add_argument("--output-token-cap", type=int, required=True)
+    estimate.add_argument("--input-price-per-million", type=Decimal, required=True)
+    estimate.add_argument("--output-price-per-million", type=Decimal, required=True)
+    estimate.add_argument("--currency", required=True)
     review = commands.add_parser("review-queue", help="compare imported teacher labels out of fold")
     review.add_argument("--teacher", type=Path, required=True)
     review.add_argument("--folds", type=int, default=3)
@@ -187,6 +234,15 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "prepare":
         result = prepare(args.task, args.rows, args.out)
+    elif args.command == "budget":
+        result = budget(
+            args.root,
+            args.input_token_cap,
+            args.output_token_cap,
+            args.input_price_per_million,
+            args.output_price_per_million,
+            args.currency,
+        )
     elif args.command == "fit":
         result = fit(args.root, args.out)
     elif args.command == "review-queue":

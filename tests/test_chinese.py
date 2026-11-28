@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+from decimal import Decimal
 import io
 import itertools
 import json
@@ -140,6 +141,17 @@ class ChineseTests(unittest.TestCase):
         (self.root / "calibration.json").write_text("[]")
         with self.assertRaisesRegex(ValueError, "checksum"):
             chinese.export_predictions(self.model, result_path, root=self.root)
+
+    def test_budget_uses_only_verified_metadata_and_decimal_token_prices(self):
+        self.prepare()
+        for split in chinese_data.SPLITS:
+            (self.root / f"{split}.json").unlink()
+        report = chinese.budget(self.root, 100, 10, Decimal("1.5"), Decimal("2"), "cny")
+        self.assertEqual(report["phases"]["train_teacher_labels"]["calls"], 27)
+        self.assertEqual(report["phases"]["test_teacher_predictions"]["calls"], 6)
+        self.assertEqual(Decimal(report["total_amount"]), Decimal("0.00561"))
+        with self.assertRaisesRegex(ValueError, "finite"):
+            chinese.budget(self.root, 100, 10, Decimal("NaN"), Decimal("2"), "cny")
 
     def test_declared_classes_and_official_splits(self):
         self.rows[0].pop("split")
