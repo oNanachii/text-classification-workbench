@@ -104,7 +104,11 @@ def predict_rows(model: dict, rows: list[dict]) -> list[dict]:
         matrix = features.transform(normalized(row["text"]) for row in batch)
         probabilities = softmax(matrix @ coef.T + intercept, axis=1)
         answers.extend(
-            {"id": row["id"], "predicted": labels[np.argmax(probs)], "probabilities": probs.tolist()}
+            {
+                "id": row["id"],
+                "predicted": labels[np.argmax(probs)],
+                "probabilities": probs.tolist(),
+            }
             for row, probs in zip(batch, probabilities, strict=True)
         )
     return answers
@@ -159,22 +163,59 @@ def main() -> None:
     prep.add_argument("--rows", type=Path, required=True)
     train = commands.add_parser("fit", help="fit the source-reference baseline on train only")
     train.add_argument("--root", type=Path, required=True)
-    calibration = commands.add_parser("calibration", help="export labelled calibration probabilities")
+    calibration = commands.add_parser(
+        "calibration", help="export labelled calibration probabilities"
+    )
     calibration.add_argument("--root", type=Path, required=True)
     predict = commands.add_parser("predict", help="predict operator-supplied JSONL")
-    predict.add_argument("--rows", type=Path, required=True)
+    inputs = predict.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--rows", type=Path)
+    inputs.add_argument("--text", help="print the three highest-scoring labels for one utterance")
+    predict.add_argument("--out", type=Path, help="required for batch --rows")
+    review = commands.add_parser("review-queue", help="compare imported teacher labels out of fold")
+    review.add_argument("--teacher", type=Path, required=True)
+    review.add_argument("--folds", type=int, default=3)
+    adjudicate = commands.add_parser("fit-reviewed", help="train with the resolved disagreements")
+    adjudicate.add_argument("--queue", type=Path, required=True)
+    adjudicate.add_argument("--reviews", type=Path, required=True)
+    for command_parser in (review, adjudicate):
+        command_parser.add_argument("--root", type=Path, required=True)
     for command_parser in (calibration, predict):
         command_parser.add_argument("--model", type=Path, required=True)
-    for command_parser in (prep, train, calibration, predict):
+    for command_parser in (prep, train, calibration, review, adjudicate):
         command_parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "prepare":
         result = prepare(args.task, args.rows, args.out)
     elif args.command == "fit":
         result = fit(args.root, args.out)
+    elif args.command == "review-queue":
+        from textlab.chinese_review import make_queue
+
+        result = make_queue(args.root, args.teacher, args.out, args.folds)
+    elif args.command == "fit-reviewed":
+        from textlab.chinese_review import fit_reviewed
+
+        result = fit_reviewed(args.root, args.queue, args.reviews, args.out)
     elif args.command == "calibration":
         result = export_predictions(args.model, args.out, root=args.root)
+    elif args.text is not None:
+        if args.out is not None:
+            parser.error("single-text prediction prints to the terminal; omit --out")
+        model = load_model(args.model)
+        sample = {"id": "single", "text": nonempty({"text": args.text}, "text")}
+        answer = predict_rows(model, [sample])[0]
+        ranking = sorted(
+            zip(model["labels"], answer["probabilities"], strict=True),
+            key=lambda pair: -pair[1],
+        )
+        result = {
+            "model_id": model["model_id"],
+            "top3": [{"label": label, "score": score} for label, score in ranking[:3]],
+        }
     else:
+        if args.out is None:
+            parser.error("--rows requires an --out path")
         result = export_predictions(args.model, args.out, rows_path=args.rows)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
