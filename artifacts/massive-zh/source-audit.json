@@ -1,0 +1,37 @@
+{
+  "archive_sha256": "4cba5faa11c71437928e17cb1b9b3d8b8e727e7ea363a3a9a8045e19c0491577",
+  "classes": 60,
+  "groups": {
+    "calibration": 807,
+    "development": 777,
+    "test": 2344,
+    "train": 9383
+  },
+  "labels_present": {
+    "calibration": 59,
+    "development": 58,
+    "test": 59,
+    "train": 60
+  },
+  "member_sha256": {
+    "1.1/LICENSE": "c2e6ea015269147de02117ebdd91f30ef09831251f5345fa8365273b1db1d435",
+    "1.1/data/zh-CN.jsonl": "992bf0bef3d678f08c27e514739bc851163e8f40f530bfb4d5970a2c24408ace"
+  },
+  "original": {
+    "dev": 2033,
+    "test": 2974,
+    "train": 11514
+  },
+  "removed_rows": {
+    "duplicate_within_group": 176,
+    "group_contains_label_conflict": 39,
+    "group_crosses_official_splits": 2655
+  },
+  "retained": {
+    "calibration": 811,
+    "development": 778,
+    "test": 2354,
+    "train": 9708
+  },
+  "task_id": "massive-1.1-zh-cn-intent-v1"
+}
