@@ -54,6 +54,10 @@ def study_db(directory: Path, plan_id):
                 reserved INTEGER NOT NULL, status TEXT NOT NULL, cost INTEGER, peak INTEGER,
                 answer TEXT
             );
+            CREATE TABLE IF NOT EXISTS events (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT, sample_id TEXT NOT NULL, kind TEXT NOT NULL,
+                UNIQUE(sample_id,kind)
+            );
             CREATE TABLE IF NOT EXISTS local_rows (id TEXT PRIMARY KEY, result TEXT);
             """)
             with connection:
@@ -110,9 +114,10 @@ async def dispatch(db, rows, plan, key, *, transport=None):
         limits=httpx.Limits(max_connections=plan["concurrency"]),
     ) as client:
 
-        async def worker():
+        async def worker(max_completed=None):
+            completed = 0
             nonlocal outstanding, stop_reason, count
-            while stop_reason is None:
+            while stop_reason is None and (max_completed is None or completed < max_completed):
                 row = wait_queue.pop() if wait_queue else next(pending, None)
                 if row is None:
                     return
@@ -130,6 +135,9 @@ async def dispatch(db, rows, plan, key, *, transport=None):
                         "VALUES(?,?,?,?,?)",
                         (row["id"], sha(canonical(request)), begin, reserved, "reserved"),
                     )
+                    db.execute(
+                        "INSERT INTO events(sample_id,kind) VALUES(?,'reserve')", (row["id"],)
+                    )
                 outstanding += reserved
                 answer = await chinese_teacher.call(client, key, request, labels)
                 cost = peak = None
@@ -144,6 +152,10 @@ async def dispatch(db, rows, plan, key, *, transport=None):
                         "UPDATE calls SET status=?,cost=?,peak=?,answer=? WHERE id=?",
                         (state, cost, peak, canonical(answer).decode(), row["id"]),
                     )
+                    db.execute(
+                        "INSERT INTO events(sample_id,kind) VALUES(?,'finish')", (row["id"],)
+                    )
+                completed += 1
                 count += 1
                 if count % 250 == 0:
                     print(
@@ -153,7 +165,10 @@ async def dispatch(db, rows, plan, key, *, transport=None):
                 if state != "confirmed":
                     stop_reason = state
 
-        await asyncio.gather(*(worker() for _ in range(plan["concurrency"])))
+        if not seen:
+            await worker(max_completed=1)
+        if stop_reason is None:
+            await asyncio.gather(*(worker() for _ in range(plan["concurrency"])))
     if wait_queue and stop_reason is None:
         stop_reason = "remaining_budget_below_dispatch_reservation"
     return {"stop_reason": stop_reason, **totals(db)}

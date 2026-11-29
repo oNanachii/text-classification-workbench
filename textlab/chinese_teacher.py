@@ -106,12 +106,9 @@ def dry_quote(prompt, sample_texts, n):
     if not sample_texts or n < 1:
         raise ValueError("need examples for a dry estimate")
     estimates = [estimate_request(payload(prompt, t)) for t in sample_texts]
-    tokens = sum(e["estimated_input_tokens"] for e in estimates) / len(estimates)
+    tokens = Decimal(sum(e["estimated_input_tokens"] for e in estimates)) / len(estimates)
     peak = (
-        (
-            Decimal(str(tokens)) * Decimal(PEAK_RATES["cache_miss"])
-            + 32 * Decimal(PEAK_RATES["output"])
-        )
+        (tokens * Decimal(PEAK_RATES["cache_miss"]) + 32 * Decimal(PEAK_RATES["output"]))
         * n
         / 1_000_000
     )
@@ -119,12 +116,12 @@ def dry_quote(prompt, sample_texts, n):
         "rows": n,
         "measured_prompt_bytes": len(prompt.encode()),
         "estimation_examples": len(sample_texts),
-        "mean_estimated_input_tokens": round(tokens, 2),
-        "peak_estimate_cny_no_cache_and_max_output": str(peak),
-        "offpeak_estimate_cny_no_cache_and_max_output": str(peak / 2),
-        "largest_example_per_request_reservation_cny": max(
-            Decimal(e["reservation_peak_yuan"]) for e in estimates
-        ).__str__(),
+        "mean_estimated_input_tokens": float(round(tokens, 2)),
+        "peak_estimate_cny_no_cache_and_max_output": str(round(peak, 6)),
+        "offpeak_estimate_cny_no_cache_and_max_output": str(round(peak / 2, 6)),
+        "largest_example_per_request_reservation_cny": str(
+            max(Decimal(e["reservation_peak_yuan"]) for e in estimates)
+        ),
         "method": "UTF-8 canonical payload bytes/4, max 32 output tokens; actual usage can differ",
     }
 

@@ -4,7 +4,7 @@ import argparse
 import asyncio
 from collections import Counter
 from decimal import Decimal
-import getpass
+import os
 import json
 from pathlib import Path
 import platform
@@ -17,6 +17,7 @@ import sklearn
 from textlab import chinese_ledger as funding
 from textlab import chinese_teacher as teacher
 from textlab.chinese import load_model, predict_rows
+from textlab.chinese_audit import audit_ledger
 from textlab.chinese_data import open_manifest, open_partition
 from textlab.chinese_review import fit_resolved
 from textlab.chinese_stats import calibrate, comparison, prediction_sets
@@ -34,6 +35,7 @@ def sources(phase):
         "chinese_study.py",
         "chinese_data.py",
         "chinese_ledger.py",
+        "chinese_audit.py",
         "chinese_teacher.py",
         "llm_provider.py",
         "comparison_budget.py",
@@ -237,6 +239,10 @@ def replay(plan, root, *, teacher_export=None, registry=REGISTRY):
             "rows"
         ] and not funding.stopped(db)
         if plan["phase"] == "train-teacher":
+            _, train = open_partition(root, "train")
+            info["ledger_audit"] = audit_ledger(
+                db, plan, teacher.cohort(train, plan["labels"], plan["scope"])
+            )
             info["usable_labels"] = sum(r["label"] is not None for r in outputs.values())
             if teacher_export:
                 if not info["all_usage_confirmed"]:
@@ -266,6 +272,7 @@ def replay(plan, root, *, teacher_export=None, registry=REGISTRY):
             if teacher_export:
                 raise ValueError("test labels cannot be exported as training data")
             rows = sealed_rows(root, plan)
+            info["ledger_audit"] = audit_ledger(db, plan, rows)
             cached = {
                 r["id"]: json.loads(r["result"])
                 for r in db.execute("SELECT id,result FROM local_rows WHERE result IS NOT NULL")
@@ -302,9 +309,6 @@ def main():
         "run", help="spend up to the committed phase cap; existing IDs never retry"
     )
     run.add_argument("--confirm-plan", required=True)
-    run.add_argument(
-        "--key-stdin", action="store_true", help="read a key privately from standard input"
-    )
     read = commands.add_parser("report", help="replay saved predictions without model inference")
     read.add_argument("--out", type=Path, required=True)
     read.add_argument("--teacher-export", type=Path)
@@ -342,14 +346,11 @@ def main():
         if args.command == "run":
             if args.confirm_plan != plan["plan_id"]:
                 parser.error("confirm the exact committed plan ID")
-            if args.key_stdin:
-                import sys
-
-                if sys.stdin.isatty():
-                    parser.error("use the hidden interactive prompt for terminal input")
-                key = sys.stdin.readline().strip()
-            else:
-                key = getpass.getpass("DeepSeek API key: ").strip()
+            key = os.environ.get("TEXTLAB_DEEPSEEK_API_KEY", "").strip()
+            if not teacher.valid_key(key):
+                parser.error(
+                    "provide a header-safe TEXTLAB_DEEPSEEK_API_KEY in the process environment"
+                )
             result = execute(plan, args.root, key, model_dir=args.model)
         else:
             result = replay(plan, args.root, teacher_export=args.teacher_export)

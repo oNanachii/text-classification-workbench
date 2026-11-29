@@ -1,5 +1,7 @@
+from contextlib import closing
 import json
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 
@@ -70,6 +72,20 @@ class StudyTests(unittest.TestCase):
         body = json.loads(request.content)
         self.assertEqual(str(request.url), "https://api.deepseek.com/chat/completions")
         self.assertEqual(len(body["messages"]), 2)
+        self.assertEqual(
+            set(body),
+            {
+                "model",
+                "messages",
+                "temperature",
+                "thinking",
+                "response_format",
+                "max_tokens",
+                "stream",
+            },
+        )
+        self.assertEqual(set(body["messages"][1]), {"role", "content"})
+        self.assertEqual(body["messages"][1]["role"], "user")
         text = body["messages"][1]["content"]
         self.assertNotIn("id=", text)
         self.seen.append(text)
@@ -144,7 +160,7 @@ class StudyTests(unittest.TestCase):
         self.assertEqual(sum(result["set_size_counts"].values()), 6)
 
     def test_unknown_stops_fresh_dispatch_and_keeps_reserved_budget(self):
-        plan = self.freeze(concurrency=1)
+        plan = self.freeze(concurrency=8)
         self.fail = True
         outcome = self.run_paid(plan)
         self.assertEqual((outcome["calls"], outcome["unknown_calls"]), (1, 1))
@@ -203,3 +219,36 @@ class StudyTests(unittest.TestCase):
             chinese_review.fit_resolved(
                 self.root, queue, self.base / "m", resolution="published-reference"
             )
+
+    def test_accounting_replay_detects_edited_cost_and_response_identity(self):
+        plan = self.freeze()
+        self.run_paid(plan)
+        folder = chinese_study.study_directory(plan, self.registry)
+        for column, value in (("cost", "cost+1"), ("request_sha256", "'changed'")):
+            with closing(sqlite3.connect(folder / "study.sqlite")) as conn, conn:
+                # Simulate a damaged local ledger in the disposable fixture only.
+                key, old = conn.execute(
+                    f"SELECT id,{column} FROM calls ORDER BY id LIMIT 1"
+                ).fetchone()
+                conn.execute(f"UPDATE calls SET {column}={value} WHERE id=?", (key,))
+            with self.assertRaises(ValueError):
+                chinese_study.replay(plan, self.root, registry=self.registry)
+            with closing(sqlite3.connect(folder / "study.sqlite")) as conn, conn:
+                conn.execute(f"UPDATE calls SET {column}=? WHERE id=?", (old, key))
+
+    def test_abandoned_reservation_is_unknown_and_never_dispatched(self):
+        plan = self.freeze()
+        self.run_paid(plan)
+        folder = chinese_study.study_directory(plan, self.registry)
+        with closing(sqlite3.connect(folder / "study.sqlite")) as conn, conn:
+            key = conn.execute("SELECT id FROM calls ORDER BY id LIMIT 1").fetchone()[0]
+            conn.execute("DELETE FROM events WHERE sample_id=? AND kind='finish'", (key,))
+            conn.execute(
+                "UPDATE calls SET status='reserved',answer=NULL,cost=NULL,peak=NULL WHERE id=?",
+                (key,),
+            )
+        outcome = self.run_paid(plan)
+        self.assertEqual(outcome["unknown_calls"], 1)
+        self.assertEqual(len(self.seen), 6)
+        report = chinese_study.replay(plan, self.root, registry=self.registry)
+        self.assertTrue(report["ledger_audit"]["verified"])
