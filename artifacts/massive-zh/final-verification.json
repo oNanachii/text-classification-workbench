@@ -1,0 +1,22 @@
+{
+  "verified": true,
+  "plan_id": "6bf9e1e359b304befb379c07f62caa636f18c9e9addccbdd6c5dcfe8432e90ac",
+  "rows": 2354,
+  "correct_by_route": {
+    "referred": {
+      "rows": 1616,
+      "local_correct": 1070,
+      "teacher_correct": 1171,
+      "cascade_correct": 1171
+    },
+    "singleton": {
+      "rows": 738,
+      "local_correct": 697,
+      "teacher_correct": 684,
+      "cascade_correct": 697
+    }
+  },
+  "verified_method_costs": true,
+  "verified_set_counts": true,
+  "verified_exact_paired_tables": 3
+}

@@ -4,6 +4,8 @@
 
 备选的 [SIB-200](https://huggingface.co/datasets/Davlan/sib200) 提供七类新闻主题，数据许可为 CC BY-SA 4.0。[作者仓库的简体中文目录](https://github.com/dadelani/sib-200/tree/efad32e0fc601cfbfdf5ca80672f29697f6f401f/data/annotated/zho_Hans) 含 train、dev、test。本轮选用 MASSIVE 是为了评估助手意图分流。
 
+后续的教师标注、分歧裁决、校准与单次封存测试均已完成。2,354 条测试指令上，单用本地模型、单用 DeepSeek、使用组合策略的准确率分别为 75.06%、78.80%、79.35%。下文保留的是此前的开发集实验。[最终对照与费用](MASSIVE_FINAL_RESULTS.md)
+
 ## 开发集基线的预先约定
 
 - 固定从作者提供的 [1.1 归档](https://amazon-massive-nlu-dataset.s3.amazonaws.com/amazon-massive-dataset-1.1.tar.gz) 读取 zh-CN。核对归档 SHA-256、中文 JSONL 和随包 LICENSE。数据版权归 Amazon.com Inc. 或其关联公司，许可为 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。本项目做字段转换、模板分组、去重和划分。Git 仅提供脚本、摘要和统计。
@@ -24,7 +26,7 @@
 
 原始 16,521 条中，2,655 条属于跨官方分区的连通组，39 条属于含标签冲突的组，另有 176 条组内重复。这些数字按互斥原因计数。中文原文、分区和权重保存在操作者的实验目录。[来源与分组计数](../artifacts/massive-zh/source-audit.json)
 
-**开发集准确率 75.84%（590/778），全 60 类 macro-F1 为 0.6711。** 特征为字符 1–3 gram TF-IDF，上限 24,000 个特征。逻辑回归使用 C=1、lbfgs 和 seed=42。开发集没有 audio_volume_other、general_greet 的参考样本；这两类按预登记规则计入 macro-F1，零分母记 0。最多的一种混淆是 6 条查询日程被预测为创建日程。模型的训练标签来自原始数据。组合模型效果和节省的调用费用需待实验完成后实测。[完整混淆计数、模型参数与数据指纹](../artifacts/massive-zh/development.json)
+**开发集准确率 75.84%（590/778），全 60 类 macro-F1 为 0.6711。** 特征为字符 1–3 gram TF-IDF，上限 24,000 个特征。逻辑回归使用 C=1、lbfgs 和 seed=42。开发集没有 audio_volume_other、general_greet 的参考样本；这两类按预登记规则计入 macro-F1，零分母记 0。最多的一种混淆是 6 条查询日程被预测为创建日程。模型的训练标签来自原始数据。组合模型后续在单独冻结的测试区完成评估。[完整混淆计数、模型参数与数据指纹](../artifacts/massive-zh/development.json)
 
 本机单句试用中，“明天北京会下雨吗”被判为 weather_query，模型分数 0.823。这个分数尚未校准。单句试用未计入上述统计。
 
