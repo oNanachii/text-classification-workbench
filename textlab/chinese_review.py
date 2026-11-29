@@ -9,11 +9,12 @@ import numpy as np
 from sklearn.model_selection import StratifiedGroupKFold
 
 from textlab.chinese import save_estimator, train_estimator
+from textlab.chinese_teacher import cohort
 from textlab.chinese_data import nonempty, normalized, open_partition
 from textlab.dataflow import canonical, immutable, read_json, sha
 
 
-def indexed_answers(rows: list, expected_ids: set, labels: list) -> dict:
+def indexed_answers(rows: list, expected_ids: set, labels: list, *, abstentions=False) -> dict:
     if not isinstance(rows, list):
         raise ValueError("answers must be a list")
     indexed = {}
@@ -21,7 +22,8 @@ def indexed_answers(rows: list, expected_ids: set, labels: list) -> dict:
         if not isinstance(row, dict):
             raise ValueError("expected answer objects")
         key = nonempty(row, "id")
-        if key in indexed or nonempty(row, "label") not in labels:
+        abstained = abstentions and row.get("status") == "abstained" and row.get("label") is None
+        if key in indexed or (not abstained and nonempty(row, "label") not in labels):
             raise ValueError("duplicate answer or unknown label")
         indexed[key] = row
     if set(indexed) != expected_ids:
@@ -58,7 +60,9 @@ def make_queue(root: Path, teacher_path: Path, output: Path, folds: int = 3) -> 
     nonempty(teacher, "model")
     if not re.fullmatch(r"[a-f0-9]{64}", nonempty(teacher, "prompt_sha256")):
         raise ValueError("expected the SHA-256 of the teacher prompt")
-    answers = indexed_answers(teacher["rows"], {row["id"] for row in train}, labels)
+    scope = teacher.get("scope", "all")
+    requested_ids = {r["id"] for r in cohort(train, labels, scope)}
+    answers = indexed_answers(teacher["rows"], requested_ids, labels, abstentions=True)
     if not 2 <= folds <= len({row["group"] for row in train}):
         raise ValueError("invalid number of group folds")
     seed = manifest["task"]["seed"]
@@ -74,7 +78,9 @@ def make_queue(root: Path, teacher_path: Path, output: Path, folds: int = 3) -> 
         if {row["label"] for row in fit_rows} != set(labels):
             raise ValueError("out-of-fold training partition lacks a declared class")
         features, classifier = train_estimator(fit_rows, seed)
-        heldout = [train[i] for i in heldout_indices]
+        heldout = [train[i] for i in heldout_indices if train[i]["id"] in requested_ids]
+        if not heldout:
+            continue
         local = classifier.predict(features.transform(normalized(row["text"]) for row in heldout))
         for row, local_label in zip(heldout, local, strict=True):
             decisions.append(
@@ -88,6 +94,7 @@ def make_queue(root: Path, teacher_path: Path, output: Path, folds: int = 3) -> 
     decisions.sort(key=lambda row: row["id"])
     plan = {
         "format": "blind-review-v2",
+        "scope": scope,
         "snapshot_id": manifest["snapshot_id"],
         "teacher_model": teacher["model"],
         "teacher_prompt_sha256": teacher["prompt_sha256"],
@@ -116,6 +123,8 @@ def fit_reviewed(root: Path, queue_dir: Path, reviews: Path, output: Path) -> di
     if result.get("queue_id") != queue_id:
         raise ValueError("review answers belong to a different queue")
     decisions = {row["id"]: row for row in plan["decisions"]}
+    if plan.get("scope", "all") != "all":
+        raise ValueError("training a replacement model requires the complete teacher cohort")
     labels = manifest["task"]["labels"]
     sheet, public_to_source = review_sheet(plan, train, labels)
     if read_json(queue_dir / "review.json") != sheet:
@@ -145,3 +154,56 @@ def fit_reviewed(root: Path, queue_dir: Path, reviews: Path, output: Path) -> di
         "excluded_joint_conflict": excluded,
     }
     return {**save_estimator(manifest, used, source, output), **source}
+
+
+def fit_resolved(root: Path, queue_dir: Path, output: Path, *, resolution, reviews=None) -> dict:
+    """Learn from teacher consensus plus a declared adjudication source on disagreements."""
+    manifest, train = open_partition(root, "train")
+    plan = read_json(queue_dir / "decisions.json")
+    queue_id = sha(canonical(plan))
+    if (
+        plan.get("scope", "all") != "all"
+        or plan["snapshot_id"] != manifest["snapshot_id"]
+        or read_json(queue_dir / "queue-identity.json") != queue_id
+    ):
+        raise ValueError("requires a complete teacher queue from the exact input snapshot")
+    labels = manifest["task"]["labels"]
+    sheet, lookup = review_sheet(plan, train, labels)
+    if read_json(queue_dir / "review.json") != sheet:
+        raise ValueError("review sheet differs from frozen inputs")
+    public = resolution == "published-reference"
+    if resolution not in {"published-reference", "new-human"} or public != (reviews is None):
+        raise ValueError("new-human resolution requires independent written reviews")
+    by_source = {}
+    review_digest = None
+    if not public:
+        submitted = read_json(reviews)
+        if submitted.get("queue_id") != queue_id:
+            raise ValueError("reviews belong to a different queue")
+        answers = indexed_answers(submitted["rows"], set(lookup), labels)
+        for blind_id, answer in answers.items():
+            nonempty(answer, "reason")
+            by_source[lookup[blind_id]] = answer["label"]
+        review_digest = sha(canonical(submitted))
+    decisions = {row["id"]: row for row in plan["decisions"]}
+    rows, changed = [], 0
+    for sample in train:
+        item = decisions[sample["id"]]
+        if item["local"] == item["teacher"]:
+            label = item["teacher"]
+        else:
+            label = sample["label"] if public else by_source[sample["id"]]
+        changed += label != sample["label"]
+        rows.append({**sample, "label": label})
+    source = {
+        "type": "teacher-consensus-with-adjudication",
+        "resolution": resolution,
+        "queue_id": queue_id,
+        "reviews_sha256": review_digest,
+        "new_human_reviews": len(by_source),
+        "published_reference_resolutions": len(lookup) if public else 0,
+        "teacher_consensus_rows": len(rows) - len(lookup),
+        "labels_changed_from_public_reference": changed,
+        "used_training_sha256": sha(canonical(rows)),
+    }
+    return {**save_estimator(manifest, rows, source, output), **source}
