@@ -8,6 +8,7 @@ import unittest
 import httpx
 import numpy as np
 
+from scripts.verify_massive_paired import verify as verify_final
 from textlab import chinese, chinese_data, chinese_review, chinese_stats, chinese_study
 from textlab.chinese_ledger import study_db
 from textlab.dataflow import immutable, read_json
@@ -152,6 +153,10 @@ class StudyTests(unittest.TestCase):
             self.run_paid(other)
         report = chinese_study.replay(plan, self.root, registry=self.registry)
         self.assertTrue(report["all_usage_confirmed"])
+        database = chinese_study.study_directory(plan, self.registry) / "study.sqlite"
+        check = verify_final(plan, report, self.root, database)
+        self.assertTrue(check["verified"])
+        self.assertEqual(check["rows"], 6)
         result = report["results"]
         self.assertEqual(result["methods"]["teacher"]["correct"], 6)
         self.assertEqual(result["methods"]["teacher"]["confirmed_usage"]["total_tokens"], 588)
